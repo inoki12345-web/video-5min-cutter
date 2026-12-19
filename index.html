@@ -40,6 +40,7 @@
       <p class="note">選ぶだけで自動で分割します。複数選ぶと<b>名前順につなげてから</b>分割します。<br>
         動画はこの端末の中だけで処理され、どこにもアップロードされません。</p>
       <div class="row"><span>1本の長さ</span><select class="segLen"></select></div>
+      <label class="check light"><input type="checkbox" class="lightChk" checked> LINE用に軽くする(1本50MB以下・共有ボタンでそのまま送れる)</label>
     </div>
   </section>
 
@@ -111,6 +112,7 @@
             <option value="fit" selected>黒帯で全体を表示</option><option value="fill">拡大して画面いっぱい</option></select></label>
         </div>
         <label class="check"><input type="checkbox" id="preciseChk" checked> コマ単位で正確に切る(再エンコード)</label>
+        <label class="check light"><input type="checkbox" class="lightChk" checked> LINE用に軽くする(1本50MB以下・共有ボタンでそのまま送れる)</label>
         <p class="note" id="modeNote"></p>
         <button class="primary big" id="exportBtn">✂️ 書き出して5分に分割</button>
       </div>
@@ -128,6 +130,7 @@
     <div class="row between"><strong>できあがり</strong>
       <button class="accent" id="shareAll">まとめて共有</button></div>
     <ul id="out"></ul>
+    <p class="note warn-box" id="shareMsg" hidden></p>
     <div class="row"><button id="saveAll">すべて保存</button></div>
     <p class="note">「共有」→ LINEなどを選ぶとそのまま送れます。「ビデオを保存」で写真アプリへ。<br>
       ファイル名の番号(_01, _02…)が再生順です。まとめて共有も番号順に送られます。</p>

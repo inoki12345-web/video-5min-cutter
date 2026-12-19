@@ -161,6 +161,7 @@ function lock(on) {
 }
 
 $("cancelBtn").addEventListener("click", () => {
+  if (activeConv) { activeConv.cancel().catch(() => {}); }
   if (!ff) return;
   try { ff.terminate(); } catch {}
   ff = null; mountedKey = "";
@@ -181,13 +182,32 @@ function download(r) {
   a.href = r.url; a.download = r.name;
   document.body.appendChild(a); a.click(); a.remove();
 }
+// Chrome(Android)の共有は「1回に合計50MB・10ファイルまで」の制限がある
+const SHARE_MAX_BYTES = 50 * 1024 * 1024, SHARE_MAX_FILES = 10;
+function shareNotice(msg) {
+  const n = $("shareMsg");
+  n.textContent = msg; n.hidden = false;
+  n.scrollIntoView({ behavior: "smooth", block: "center" });
+}
 async function shareFiles(list) {
-  const files = list.map(toFile);
-  if (canShare(files)) {
-    try { await navigator.share({ files }); return; }
-    catch (e) { if (e.name === "AbortError") return; }
+  $("shareMsg").hidden = true;
+  const total = list.reduce((a, r) => a + r.blob.size, 0);
+  if (!canShare([new File([], "a.mp4", { type: "video/mp4" })])) {
+    shareNotice("この端末・ブラウザでは共有ボタンが使えません。「保存」してから、写真アプリなどから送ってください。");
+    return;
   }
-  for (const r of list) { download(r); await sleep(400); }
+  if (total > SHARE_MAX_BYTES || list.length > SHARE_MAX_FILES) {
+    shareNotice(list.length > SHARE_MAX_FILES
+      ? `共有は1回に${SHARE_MAX_FILES}本までです。1本ずつ共有してください。`
+      : `ファイルが大きすぎて共有できません(${mb(total)})。ブラウザの共有は1回に50MBまでです。\n` +
+        "→「LINE用に軽くする」にチェックを入れて作り直すか、「保存」してからギャラリーやファイルアプリから送ってください。");
+    return;
+  }
+  try { await navigator.share({ files: list.map(toFile) }); }
+  catch (e) {
+    if (e.name === "AbortError") return;
+    shareNotice(`共有できませんでした(${e.name})。「保存」してから写真アプリなどから送ってください。`);
+  }
 }
 function addResult(r) {
   $("outCard").hidden = false;
@@ -211,15 +231,99 @@ function addResult(r) {
 }
 $("shareAll").addEventListener("click", () => shareFiles(results));
 $("saveAll").addEventListener("click", async () => { for (const r of results) { download(r); await sleep(400); } });
-if (!canShare([new File([], "a.mp4", { type: "video/mp4" })])) $("shareAll").textContent = "まとめて保存";
+if (!canShare([new File([], "a.mp4", { type: "video/mp4" })])) $("shareAll").hidden = true;
 
 async function collect(path, name) {
   const dur = (await probe(path)).duration;
   const data = await ff.readFile(path);
   await ff.deleteFile(path);
-  const blob = new Blob([data.buffer], { type: "video/mp4" });
+  let blob = new Blob([data.buffer], { type: "video/mp4" });
+  if (lightMode && blob.size > LIGHT_MAX) blob = await compressForLine(blob, dur, name);
   const r = { name, blob, url: URL.createObjectURL(blob), duration: dur };
   results.push(r); addResult(r);
+}
+
+/* ================= LINE用に軽くする(1本50MB以下 → 共有ボタンで直接送れる) ================= */
+const LIGHT_MAX = 48 * 1024 * 1024;          // 共有の上限50MBに余裕を持たせる
+let lightMode = localStorage.getItem("lightMode") !== "0";
+document.querySelectorAll(".lightChk").forEach((c) => {
+  c.checked = lightMode;
+  c.addEventListener("change", () => {
+    lightMode = c.checked; localStorage.setItem("lightMode", lightMode ? "1" : "0");
+    document.querySelectorAll(".lightChk").forEach((x) => (x.checked = lightMode));
+  });
+});
+let mbLib = null;
+const loadMB = async () => (mbLib ||= await import("./vendor/mediabunny-1.66.8/mediabunny.min.mjs"));
+
+// 目標サイズに収まる映像のビットレート(bps)
+function lightBitrate(dur, audioBps, factor = 1) {
+  const budget = (LIGHT_MAX * 8) / Math.max(dur, 1);
+  return Math.round(Math.max(250e3, Math.min(2.5e6, (budget - audioBps - 40e3) * factor)));
+}
+
+async function compressForLine(blob, dur, name) {
+  const label = name.replace(/\.mp4$/, "");
+  let out = null;
+  if (typeof VideoEncoder !== "undefined") {
+    try { out = await compressHW(blob, dur, label); } catch (e) { console.warn("HW compress failed", e); out = null; }
+  }
+  if (!out) out = await compressFF(blob, dur, label);
+  return out.size < blob.size ? out : blob;
+}
+
+// スマホの動画処理チップ(WebCodecs)で縮める:速い
+async function compressHW(blob, dur, label) {
+  const M = await loadMB();
+  for (let factor = 1; factor >= 0.5; factor -= 0.2) {
+    const input = new M.Input({ source: new M.BlobSource(blob), formats: M.ALL_FORMATS });
+    const vt = await input.getPrimaryVideoTrack();
+    if (!vt) throw new Error("no video");
+    const at = await input.getPrimaryAudioTrack();
+    let aBps = 0;
+    if (at) { try { aBps = (await at.computePacketStats(200)).averageBitrate || 160e3; } catch { aBps = 160e3; } }
+    const dw = await vt.getDisplayWidth(), dh = await vt.getDisplayHeight();
+    const k = Math.min(1, 720 / Math.min(dw, dh));
+    const w = even(dw * k), h = even(dh * k);
+    const vbit = lightBitrate(dur, aBps, factor);
+    const output = new M.Output({ format: new M.Mp4OutputFormat({ fastStart: "in-memory" }), target: new M.BufferTarget() });
+    const conv = await M.Conversion.init({
+      input, output, showWarnings: false,
+      video: { width: w, height: h, fit: "contain", frameRate: 30, codec: "avc", keyFrameInterval: 2,
+               quality: new M.Quality({ bitrate: vbit, bitrateMode: "constant" }) },
+    });
+    if (!conv.isValid) throw new Error("conversion not valid: " + JSON.stringify(conv.discardedTracks.map((d) => d.reason)));
+    conv.onProgress = (p) => {
+      setStatus(`LINE用に軽くしています… ${label}  ${Math.round(p * 100)}%`);
+      setBar(p);
+    };
+    activeConv = conv;
+    try { await conv.execute(); } finally { activeConv = null; }
+    const res = new Blob([output.target.buffer], { type: "video/mp4" });
+    if (res.size <= LIGHT_MAX) return res;
+  }
+  throw new Error("still too large");
+}
+let activeConv = null;
+
+// 予備:ffmpeg で縮める(遅いが、どのブラウザでも動く)
+async function compressFF(blob, dur, label) {
+  await ff.writeFile("/w/lin.mp4", new Uint8Array(await blob.arrayBuffer()));
+  const info = await probe("/w/lin.mp4");
+  const k = Math.min(1, 720 / Math.min(info.dw, info.dh));
+  const vbit = lightBitrate(dur, 96e3, 0.95);
+  const r = await run(["-hide_banner", "-y", "-i", "/w/lin.mp4", "-map", "0:v:0", "-map", "0:a:0?",
+    "-vf", `scale=${even(info.dw * k)}:${even(info.dh * k)},fps=30`,
+    "-c:v", "libx264", "-preset", "ultrafast", "-b:v", String(vbit), "-maxrate", String(vbit), "-bufsize", String(vbit * 2),
+    "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", "/w/lout.mp4"], (t) => {
+      setBar(t / dur);
+      setStatus(`LINE用に軽くしています… ${label}  ${Math.round(100 * t / dur)}%(この端末では時間がかかります)`);
+    });
+  await ff.deleteFile("/w/lin.mp4");
+  if (r.code !== 0) throw new Error("軽くする処理に失敗しました");
+  const data = await ff.readFile("/w/lout.mp4");
+  await ff.deleteFile("/w/lout.mp4");
+  return new Blob([data.buffer], { type: "video/mp4" });
 }
 
 /* ================= 処理:高速(劣化なし) ================= */
@@ -809,7 +913,7 @@ async function checkShared() {
   };
 }
 /* 版の表示(不具合調査用) */
-const APP_VERSION = "2026.12.19-6";
+const APP_VERSION = "2026.12.19-7";
 async function showVersion() {
   let sw = "なし";
   try {

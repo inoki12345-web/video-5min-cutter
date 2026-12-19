@@ -66,3 +66,5 @@ ul.srclist li:last-child, ul#out li:last-child { border-bottom:0; }
   .cutbar { grid-template-columns:1fr 1fr; } .cutbar #cutHere { grid-column: 1 / -1; }
   .transport button { padding:9px 4px; font-size:.85rem; }
 }
+.warn-box { background:#fff4e5; color:#8a4b00; border-radius:10px; padding:10px 12px; white-space:pre-line; }
+label.check.light { margin-top:10px; font-size:.92rem; }

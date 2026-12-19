@@ -1,7 +1,7 @@
 // オフライン用キャッシュ + 共有の受け取り(動画データはキャッシュに保存しません)
-const CACHE = "v5min-6";
+const CACHE = "v5min-7";
 // 重い部品(ffmpeg)は版が変わらない限り残す → アプリを更新してもオフラインで使える
-const VENDOR = "v5min-vendor-ffmpeg-0.12.6";
+const VENDOR = "v5min-vendor-ffmpeg-0.12.6";  // 部品はフォルダ名に版を含めるので、同じ名前のまま更新されることはない
 // 起動に必要な小さいファイルだけ先に保存(重い部品は初回使用時に保存)→ すぐ使える状態になる
 const CORE = ["./", "index.html", "style.css", "app.js", "manifest.webmanifest", "icons/icon.svg"];
 
