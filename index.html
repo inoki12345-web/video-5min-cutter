@@ -22,6 +22,16 @@
   <button class="tab" data-tab="edit">編集</button>
 </nav>
 <main>
+  <!-- ===== 共有で受け取った動画 ===== -->
+  <div class="card" id="sharedCard" hidden>
+    <strong id="sharedCount"></strong>
+    <p class="note" id="sharedNames"></p>
+    <div class="grid2">
+      <button class="accent" id="sharedQuick">✂ 5分に分割</button>
+      <button id="sharedEdit">編集で開く</button>
+    </div>
+  </div>
+
   <!-- ===== かんたん ===== -->
   <section id="tab-quick">
     <div class="card">

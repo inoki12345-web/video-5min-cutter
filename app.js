@@ -391,10 +391,14 @@ function beginProgress() { $("cancelBtn").hidden = false; }
 
 /* ================= かんたん分割 ================= */
 $("quickBtn").addEventListener("click", () => $("quickFile").click());
-$("quickFile").addEventListener("change", async (e) => {
-  const files = [...e.target.files].sort((a, b) => natSort(a.name, b.name));
+$("quickFile").addEventListener("change", (e) => {
+  const files = [...e.target.files];
   e.target.value = "";
-  if (!files.length) return;
+  quickRun(files);
+});
+async function quickRun(files) {
+  files = [...files].sort((a, b) => natSort(a.name, b.name));
+  if (!files.length || busy) return;
   beginProgress();
   await runJob(async () => {
     const srcs = files.map(makeSource);
@@ -407,7 +411,7 @@ $("quickFile").addEventListener("change", async (e) => {
       await exportEncode(pieces, stem, { res: "720", orient: "auto", fit: "fit" });
     }
   });
-});
+}
 
 /* ================= 編集:状態 ================= */
 const E = { sources: [], pieces: [], sel: 0, t: 0, history: [] };
@@ -437,9 +441,13 @@ $("undoBtn").addEventListener("click", () => {
 
 /* ================= 編集:素材の追加 ================= */
 ["addBtn", "addBtn0"].forEach((id) => $(id).addEventListener("click", () => $("addFile").click()));
-$("addFile").addEventListener("change", async (e) => {
-  const files = [...e.target.files].sort((a, b) => natSort(a.name, b.name));
+$("addFile").addEventListener("change", (e) => {
+  const files = [...e.target.files];
   e.target.value = "";
+  addToEditor(files);
+});
+async function addToEditor(files) {
+  files = [...files].sort((a, b) => natSort(a.name, b.name));
   if (!files.length || busy) return;
   const srcs = files.map(makeSource);
   lock(true); showProgress(true); $("cancelBtn").hidden = true;
@@ -457,7 +465,7 @@ $("addFile").addEventListener("change", async (e) => {
   } catch (err) {
     setStatus("エラー: " + (err?.message || err), "warn");
   } finally { lock(false); }
-});
+}
 $("clearAll").addEventListener("click", () => {
   if (!confirm("編集中の内容をすべてクリアしますか?")) return;
   E.sources.forEach((s) => URL.revokeObjectURL(s.url));
@@ -713,9 +721,41 @@ $("exportBtn").addEventListener("click", async () => {
 });
 
 /* ================= オフライン対応 ================= */
-if ("serviceWorker" in navigator && location.protocol === "https:") {
+if ("serviceWorker" in navigator && window.isSecureContext) {
   navigator.serviceWorker.register("sw.js").catch(() => {});
 }
+
+/* ================= 他のアプリから「共有」で受け取った動画 ================= */
+// sw.js が端末内の一時領域に置いた動画を取り出す(取り出したらすぐ消去)
+async function takeSharedFiles() {
+  if (!("caches" in window)) return [];
+  const cache = await caches.open("shared-files");
+  const files = [];
+  for (const req of await cache.keys()) {
+    const res = await cache.match(req);
+    const name = decodeURIComponent(res.headers.get("X-File-Name") || "video.mp4");
+    files.push(new File([await res.blob()], name, { type: res.headers.get("Content-Type") || "video/mp4" }));
+    await cache.delete(req);
+  }
+  return files;
+}
+async function checkShared() {
+  const params = new URLSearchParams(location.search);
+  if (!params.has("shared")) return;
+  history.replaceState(null, "", location.pathname);
+  const files = await takeSharedFiles();
+  if (!files.length) return;
+  $("sharedCount").textContent = `共有された動画:${files.length}本`;
+  $("sharedNames").textContent = files.map((f) => f.name).join("、");
+  $("sharedCard").hidden = false;
+  $("sharedQuick").onclick = () => { $("sharedCard").hidden = true; quickRun(files); };
+  $("sharedEdit").onclick = () => {
+    $("sharedCard").hidden = true;
+    document.querySelector('.tab[data-tab="edit"]').click();
+    addToEditor(files);
+  };
+}
+checkShared();
 
 // テスト用
 window.__app = { E, get results() { return results; }, get segLen() { return segLen; } };

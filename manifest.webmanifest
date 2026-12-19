@@ -3,7 +3,16 @@
   "short_name": "5分カッター",
   "start_url": "./",
   "scope": "./",
+  "id": "./",
   "display": "standalone",
+  "share_target": {
+    "action": "./share-target",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "files": [{ "name": "videos", "accept": ["video/*", ".mp4", ".mov", ".m4v", ".3gp", ".webm"] }]
+    }
+  },
   "background_color": "#f2f4f7",
   "theme_color": "#2f6fdf",
   "icons": [
