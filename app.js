@@ -48,13 +48,34 @@ let busy = false;
 async function getFF() {
   if (ff) return ff;
   setStatus("準備中…(初回は少し時間がかかります)");
-  const f = new FFmpeg();
   const base = new URL("./vendor/core/", location.href).href;
+  await prefetchCore(base + "ffmpeg-core.wasm");
+  setStatus("準備中…");
+  const f = new FFmpeg();
   await f.load({ coreURL: base + "ffmpeg-core.js", wasmURL: base + "ffmpeg-core.wasm" });
   await f.createDir("/in");
   await f.createDir("/w");
   ff = f; mountedKey = "";
   return f;
+}
+
+// 初回だけ動画処理の部品(約32MB)をダウンロード。進み具合を表示する
+async function prefetchCore(url) {
+  try {
+    if ("caches" in window && await caches.match(url)) return;   // 2回目以降は保存済み
+    const res = await fetch(url);
+    const total = 32129114;   // 圧縮転送されても実サイズで計算
+    if (!res.body) { await res.arrayBuffer(); return; }
+    const reader = res.body.getReader();
+    let got = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      got += value.length;
+      setStatus(`初回のみ:動画処理の部品をダウンロード中… ${Math.min(99, Math.round(100 * got / total))}%(約32MB・Wi-Fi推奨)`);
+      setBar(got / total);
+    }
+  } catch { /* 失敗しても本読み込みで再試行される */ }
 }
 
 // ffmpeg を実行(ログ収集 + 進捗)
@@ -726,36 +747,51 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
 }
 
 /* ================= 他のアプリから「共有」で受け取った動画 ================= */
-// sw.js が端末内の一時領域に置いた動画を取り出す(取り出したらすぐ消去)
+// sw.js が受け取った動画を、コピーせずにそのまま受け取る
 async function takeSharedFiles() {
-  if (!("caches" in window)) return [];
-  const cache = await caches.open("shared-files");
-  const files = [];
-  for (const req of await cache.keys()) {
-    const res = await cache.match(req);
-    const name = decodeURIComponent(res.headers.get("X-File-Name") || "video.mp4");
-    files.push(new File([await res.blob()], name, { type: res.headers.get("Content-Type") || "video/mp4" }));
-    await cache.delete(req);
-  }
-  return files;
+  if (!("serviceWorker" in navigator)) throw new Error("このブラウザは共有の受け取りに対応していません");
+  const reg = await navigator.serviceWorker.ready;
+  const sw = navigator.serviceWorker.controller || reg.active;
+  return new Promise((ok, ng) => {
+    const timer = setTimeout(() => ng(new Error("共有された動画を受け取れませんでした。もう一度共有してください。")), 60000);
+    const onMsg = (e) => {
+      if (e.data?.type !== "shared-files") return;
+      clearTimeout(timer);
+      navigator.serviceWorker.removeEventListener("message", onMsg);
+      ok(e.data.files || []);
+    };
+    navigator.serviceWorker.addEventListener("message", onMsg);
+    navigator.serviceWorker.startMessages?.();
+    sw.postMessage({ type: "get-shared" });
+  });
 }
 async function checkShared() {
   const params = new URLSearchParams(location.search);
   if (!params.has("shared")) return;
   history.replaceState(null, "", location.pathname);
-  const files = await takeSharedFiles();
-  if (!files.length) return;
+  const card = $("sharedCard");
+  card.hidden = false;
+  $("sharedCount").textContent = "共有された動画を受け取っています…";
+  $("sharedNames").textContent = "";
+  $("sharedQuick").disabled = $("sharedEdit").disabled = true;
+  let files;
+  try { files = await takeSharedFiles(); }
+  catch (e) { $("sharedCount").textContent = e.message; return; }
+  if (!files.length) {
+    $("sharedCount").textContent = "共有された動画が見つかりませんでした。もう一度共有してください。";
+    return;
+  }
   $("sharedCount").textContent = `共有された動画:${files.length}本`;
-  $("sharedNames").textContent = files.map((f) => f.name).join("、");
-  $("sharedCard").hidden = false;
-  $("sharedQuick").onclick = () => { $("sharedCard").hidden = true; quickRun(files); };
+  $("sharedNames").textContent = files.map((f) => `${f.name}(${mb(f.size)})`).join("、");
+  $("sharedQuick").disabled = $("sharedEdit").disabled = false;
+  $("sharedQuick").onclick = () => { card.hidden = true; quickRun(files); };
   $("sharedEdit").onclick = () => {
-    $("sharedCard").hidden = true;
+    card.hidden = true;
     document.querySelector('.tab[data-tab="edit"]').click();
     addToEditor(files);
   };
 }
-checkShared();
+checkShared().catch((e) => { $("sharedCount").textContent = "エラー: " + (e?.message || e); });
 
 // テスト用
 window.__app = { E, get results() { return results; }, get segLen() { return segLen; } };
