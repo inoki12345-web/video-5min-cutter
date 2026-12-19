@@ -743,7 +743,7 @@ $("exportBtn").addEventListener("click", async () => {
 
 /* ================= オフライン対応 ================= */
 if ("serviceWorker" in navigator && window.isSecureContext) {
-  navigator.serviceWorker.register("sw.js").catch(() => {});
+  navigator.serviceWorker.register("sw.js").then((reg) => reg.update()).catch(() => {});   // 開くたびに新しい版を確認
 }
 
 /* ================= 他のアプリから「共有」で受け取った動画 ================= */
@@ -765,18 +765,35 @@ async function takeSharedFiles() {
     sw.postMessage({ type: "get-shared" });
   });
 }
+// 旧版の受け取り方式(端末内の一時領域)に残っている動画も拾う(版の切り替わり直後用)
+async function takeLegacyShared() {
+  if (!("caches" in window) || !(await caches.has("shared-files"))) return [];
+  const cache = await caches.open("shared-files"), files = [];
+  for (const req of await cache.keys()) {
+    const res = await cache.match(req);
+    const name = decodeURIComponent(res.headers.get("X-File-Name") || "video.mp4");
+    files.push(new File([await res.blob()], name, { type: res.headers.get("Content-Type") || "video/mp4" }));
+    await cache.delete(req);
+  }
+  await caches.delete("shared-files");
+  return files;
+}
 async function checkShared() {
   const params = new URLSearchParams(location.search);
-  if (!params.has("shared")) return;
-  history.replaceState(null, "", location.pathname);
+  const viaTarget = location.pathname.endsWith("/share-target");
+  if (!params.has("shared") && !viaTarget) return;
+  history.replaceState(null, "", viaTarget ? location.pathname.replace(/share-target$/, "") : location.pathname);
   const card = $("sharedCard");
   card.hidden = false;
   $("sharedCount").textContent = "共有された動画を受け取っています…";
   $("sharedNames").textContent = "";
   $("sharedQuick").disabled = $("sharedEdit").disabled = true;
-  let files;
-  try { files = await takeSharedFiles(); }
-  catch (e) { $("sharedCount").textContent = e.message; return; }
+  let files = [];
+  try { files = await takeLegacyShared(); } catch {}            // 旧版の受け取り分(あれば)
+  if (!files.length) {
+    try { files = await takeSharedFiles(); }
+    catch (e) { $("sharedCount").textContent = e.message; return; }
+  }
   if (!files.length) {
     $("sharedCount").textContent = "共有された動画が見つかりませんでした。もう一度共有してください。";
     return;
@@ -791,6 +808,25 @@ async function checkShared() {
     addToEditor(files);
   };
 }
+/* 版の表示(不具合調査用) */
+const APP_VERSION = "2026.12.19-6";
+async function showVersion() {
+  let sw = "なし";
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    const w = navigator.serviceWorker?.controller || reg?.active;
+    if (w) sw = await new Promise((ok) => {
+      const t = setTimeout(() => ok("応答なし"), 3000);
+      navigator.serviceWorker.addEventListener("message", function h(e) {
+        if (e.data?.type === "version") { clearTimeout(t); navigator.serviceWorker.removeEventListener("message", h); ok(e.data.v); }
+      });
+      navigator.serviceWorker.startMessages?.();
+      w.postMessage({ type: "version" });
+    });
+  } catch {}
+  $("ver").textContent = `版 ${APP_VERSION} / 受け取り ${sw}`;
+}
+showVersion();
 checkShared().catch((e) => { $("sharedCount").textContent = "エラー: " + (e?.message || e); });
 
 // テスト用
