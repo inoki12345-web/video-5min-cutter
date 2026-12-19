@@ -1,5 +1,7 @@
 // オフライン用キャッシュ + 共有の受け取り(動画データはキャッシュに保存しません)
-const CACHE = "v5min-4";
+const CACHE = "v5min-5";
+// 重い部品(ffmpeg)は版が変わらない限り残す → アプリを更新してもオフラインで使える
+const VENDOR = "v5min-vendor-ffmpeg-0.12.6";
 // 起動に必要な小さいファイルだけ先に保存(重い部品は初回使用時に保存)→ すぐ使える状態になる
 const CORE = ["./", "index.html", "style.css", "app.js", "manifest.webmanifest", "icons/icon.svg"];
 
@@ -7,7 +9,7 @@ self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE)).catch(() => {}).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", (e) => {
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== VENDOR).map((k) => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 
@@ -40,7 +42,7 @@ self.addEventListener("fetch", (e) => {
   if (url.pathname.includes("/vendor/")) {
     // 重い部品はキャッシュ優先(2回目以降は一瞬で起動)
     e.respondWith(caches.match(e.request).then((r) => r || fetch(e.request).then((res) => {
-      if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }
+      if (res.ok) { const copy = res.clone(); caches.open(VENDOR).then((c) => c.put(e.request, copy)); }
       return res;
     })));
   } else {
