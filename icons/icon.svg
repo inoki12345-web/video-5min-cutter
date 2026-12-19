@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4d8dff"/><stop offset="1" stop-color="#2447c9"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <!-- フィルム(3コマ) -->
+  <g transform="translate(256 210) rotate(-8)">
+    <rect x="-180" y="-82" width="360" height="164" rx="16" fill="#fff"/>
+    <g fill="#2f6fdf">
+      <rect x="-160" y="-70" width="20" height="16" rx="3"/><rect x="-110" y="-70" width="20" height="16" rx="3"/>
+      <rect x="-60" y="-70" width="20" height="16" rx="3"/><rect x="-10" y="-70" width="20" height="16" rx="3"/>
+      <rect x="40" y="-70" width="20" height="16" rx="3"/><rect x="90" y="-70" width="20" height="16" rx="3"/>
+      <rect x="140" y="-70" width="20" height="16" rx="3"/>
+      <rect x="-160" y="54" width="20" height="16" rx="3"/><rect x="-110" y="54" width="20" height="16" rx="3"/>
+      <rect x="-60" y="54" width="20" height="16" rx="3"/><rect x="-10" y="54" width="20" height="16" rx="3"/>
+      <rect x="40" y="54" width="20" height="16" rx="3"/><rect x="90" y="54" width="20" height="16" rx="3"/>
+      <rect x="140" y="54" width="20" height="16" rx="3"/>
+    </g>
+    <g fill="#bcd3ff">
+      <rect x="-164" y="-40" width="100" height="80" rx="8"/>
+      <rect x="-50" y="-40" width="100" height="80" rx="8"/>
+      <rect x="64" y="-40" width="100" height="80" rx="8"/>
+    </g>
+    <!-- 切り取り線 -->
+    <g stroke="#ffcc33" stroke-width="10" stroke-linecap="round" stroke-dasharray="4 18">
+      <line x1="-57" y1="-112" x2="-57" y2="112"/>
+      <line x1="57" y1="-112" x2="57" y2="112"/>
+    </g>
+  </g>
+  <!-- 5:00 -->
+  <text x="256" y="430" text-anchor="middle" font-family="Arial Rounded MT Bold, Arial, Helvetica, sans-serif"
+        font-weight="900" font-size="128" fill="#fff" letter-spacing="2">5:00</text>
+</svg>

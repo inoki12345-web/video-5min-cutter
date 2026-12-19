@@ -2,276 +2,132 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>動画5分カッター</title>
-<style>
-  :root { --accent:#2f6fdf; --bg:#f4f6f8; --text:#1d2329; --muted:#6b7680; }
-  * { box-sizing: border-box; }
-  body { margin:0; font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
-         background:var(--bg); color:var(--text); }
-  main { max-width: 640px; margin: 0 auto; padding: 20px 16px 48px; }
-  h1 { font-size: 1.4rem; margin: 8px 0 4px; }
-  p.lead { color: var(--muted); margin: 0 0 20px; font-size: .95rem; }
-  .card { background:#fff; border-radius:14px; padding:18px; margin-bottom:16px;
-          box-shadow: 0 1px 3px rgba(0,0,0,.06); }
-  label.drop { display:block; border:2px dashed #c5ccd3; border-radius:12px; padding:28px 12px;
-               text-align:center; cursor:pointer; color:var(--muted); }
-  label.drop.over { border-color: var(--accent); background:#eef3fd; }
-  label.drop strong { display:block; color:var(--text); font-size:1.05rem; margin-bottom:4px; }
-  input[type=file] { display:none; }
-  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
-  select, button { font: inherit; }
-  select { padding:8px; border-radius:8px; border:1px solid #c5ccd3; background:#fff; }
-  button { border:0; border-radius:10px; padding:12px 18px; font-weight:600; cursor:pointer; }
-  button.primary { background:var(--accent); color:#fff; width:100%; font-size:1.05rem; }
-  button.secondary { background:#e8ecef; color:var(--text); }
-  button:disabled { opacity:.45; cursor:not-allowed; }
-  .info { font-size:.9rem; color:var(--muted); margin-top:10px; }
-  progress { width:100%; height:14px; margin-top:10px; accent-color: var(--accent); }
-  #status { margin-top:8px; font-size:.92rem; }
-  ul#out { list-style:none; padding:0; margin:0; }
-  ul#out li { display:flex; align-items:center; justify-content:space-between; gap:8px;
-              padding:10px 0; border-bottom:1px solid #eef0f2; }
-  ul#out li:last-child { border-bottom:0; }
-  .name { font-weight:600; word-break:break-all; }
-  .meta { font-size:.82rem; color:var(--muted); }
-  .warn { color:#c0392b; }
-  .btns { display:flex; gap:6px; flex-shrink:0; }
-  .btns button { padding:8px 12px; font-size:.88rem; }
-  .note { font-size:.82rem; color:var(--muted); line-height:1.6; }
-  .hidden { display:none; }
-</style>
+<meta name="theme-color" content="#2f6fdf">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="5分カッター">
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-<main>
+<header>
+  <img src="icons/icon.svg" alt="" width="32" height="32">
   <h1>動画5分カッター</h1>
-  <p class="lead">動画を選ぶと、5分以内の動画に自動で分けて保存できます(LINEなど、5分までしか送れないアプリ用)。<br>
-    動画はこの端末の中だけで処理され、どこにもアップロードされません。</p>
-
-  <div class="card">
-    <label class="drop" id="drop">
-      <strong>📁 動画を選ぶ</strong>
-      タップして選択(またはここにドラッグ)
-      <input type="file" id="file" accept="video/*,.mov,.mp4,.m4v">
-    </label>
-    <div class="info" id="fileInfo"></div>
-  </div>
-
-  <div class="card">
-    <div class="row">
-      <span>1本の長さ:</span>
-      <select id="len">
-        <option value="290" selected>4分50秒(おすすめ)</option>
-        <option value="280">4分40秒</option>
-        <option value="240">4分</option>
-        <option value="180">3分</option>
-        <option value="60">1分</option>
-      </select>
+</header>
+<nav class="tabs">
+  <button class="tab active" data-tab="quick">かんたん分割</button>
+  <button class="tab" data-tab="edit">編集</button>
+</nav>
+<main>
+  <!-- ===== かんたん ===== -->
+  <section id="tab-quick">
+    <div class="card">
+      <button class="primary big" id="quickBtn">📁 動画を選んで5分に分割</button>
+      <input type="file" id="quickFile" accept="video/*,.mov,.mp4,.m4v" multiple hidden>
+      <p class="note">選ぶだけで自動で分割します。複数選ぶと<b>名前順につなげてから</b>分割します。<br>
+        動画はこの端末の中だけで処理され、どこにもアップロードされません。</p>
+      <div class="row"><span>1本の長さ</span><select class="segLen"></select></div>
     </div>
-    <p class="note">LINEなどの上限は5分です。区切りは映像の切れ目(キーフレーム)に合わせるため、少し余裕を持たせています。5分を超えた分割は自動で短く作り直します。</p>
-    <button class="primary" id="go" disabled>✂️ 分割してエクスポート</button>
-    <progress id="bar" value="0" max="1" class="hidden"></progress>
+  </section>
+
+  <!-- ===== 編集 ===== -->
+  <section id="tab-edit" hidden>
+    <div class="card" id="emptyEdit">
+      <button class="primary big" id="addBtn0">＋ 動画を追加</button>
+      <p class="note">複数追加すると順番につながります。プレビューでコマ単位に分割して、残す・削除・回転などを指定できます。</p>
+    </div>
+    <input type="file" id="addFile" accept="video/*,.mov,.mp4,.m4v" multiple hidden>
+
+    <div id="editor" hidden>
+      <div class="card stage-card">
+        <div class="stage" id="stage">
+          <video id="video" playsinline muted preload="auto"></video>
+          <div class="stage-msg" id="stageMsg"></div>
+        </div>
+        <div class="timecode"><span id="tc">0:00.00</span> / <span id="tcTotal">0:00</span>
+          <span class="muted" id="tcFrame"></span></div>
+        <div class="track" id="track"><div class="playhead" id="playhead"></div></div>
+        <input type="range" id="scrub" min="0" max="1000" step="1" value="0">
+        <div class="transport">
+          <button data-step="-1s">-1秒</button>
+          <button data-step="-1f">◀ 1コマ</button>
+          <button id="playBtn" class="play">▶</button>
+          <button data-step="1f">1コマ ▶</button>
+          <button data-step="1s">+1秒</button>
+        </div>
+        <div class="cutbar">
+          <button id="cutHere" class="accent">✂ ここで分割</button>
+          <button id="delBefore">ここより前を削除</button>
+          <button id="delAfter">ここより後を削除</button>
+        </div>
+        <button id="undoBtn" class="link">↶ 元に戻す</button>
+      </div>
+
+      <div class="card" id="pieceCard">
+        <div class="row between"><strong id="pieceTitle">区間</strong>
+          <div class="row tight"><button id="moveL" title="前へ">←</button><button id="moveR" title="後ろへ">→</button></div></div>
+        <div class="grid2">
+          <button id="keepBtn" class="toggle">残す</button>
+          <button id="rotL">⟲ 左に回転</button>
+          <button id="rotR">⟳ 右に回転</button>
+          <button id="flipBtn" class="toggle">⇋ 左右反転</button>
+          <button id="muteBtn" class="toggle">🔇 音を消す</button>
+          <label class="sel">速度 <select id="speedSel">
+            <option value="0.5">0.5倍</option><option value="0.75">0.75倍</option><option value="1" selected>等倍</option>
+            <option value="1.25">1.25倍</option><option value="1.5">1.5倍</option><option value="2">2倍</option></select></label>
+        </div>
+        <button id="applyAll" class="link">この区間の回転・反転を全区間に適用</button>
+      </div>
+
+      <div class="card">
+        <div class="row between"><strong>動画</strong><button id="addBtn">＋ 追加</button></div>
+        <ul class="srclist" id="srcList"></ul>
+        <button id="clearAll" class="link danger">すべてクリア</button>
+      </div>
+
+      <div class="card">
+        <strong>書き出し設定</strong>
+        <div class="settings">
+          <label>1本の長さ <select class="segLen"></select></label>
+          <label>画質 <select id="resSel">
+            <option value="480">480p(最速)</option><option value="720" selected>720p(おすすめ)</option>
+            <option value="1080">1080p</option><option value="orig">元のまま</option></select></label>
+          <label>画面の向き <select id="orientSel">
+            <option value="auto" selected>自動(最初の区間)</option><option value="portrait">縦</option><option value="landscape">横</option></select></label>
+          <label>余白 <select id="fitSel">
+            <option value="fit" selected>黒帯で全体を表示</option><option value="fill">拡大して画面いっぱい</option></select></label>
+        </div>
+        <label class="check"><input type="checkbox" id="preciseChk" checked> コマ単位で正確に切る(再エンコード)</label>
+        <p class="note" id="modeNote"></p>
+        <button class="primary big" id="exportBtn">✂️ 書き出して5分に分割</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== 進行状況・結果 ===== -->
+  <div class="card" id="progCard" hidden>
     <div id="status"></div>
+    <progress id="bar" value="0" max="1"></progress>
+    <button id="cancelBtn" class="link danger">中止</button>
   </div>
 
-  <div class="card hidden" id="outCard">
-    <div class="row" style="justify-content:space-between;margin-bottom:6px">
-      <strong>できあがり</strong>
-      <button class="secondary" id="saveAll">すべて保存</button>
-    </div>
+  <div class="card" id="outCard" hidden>
+    <div class="row between"><strong>できあがり</strong>
+      <button class="accent" id="shareAll">まとめて共有</button></div>
     <ul id="out"></ul>
-    <p class="note">iPhone/Android:「共有」から「ビデオを保存」で写真アプリへ、またはそのままLINEを選んで送れます。</p>
+    <div class="row"><button id="saveAll">すべて保存</button></div>
+    <p class="note">「共有」→ LINEなどを選ぶとそのまま送れます。「ビデオを保存」で写真アプリへ。<br>
+      ファイル名の番号(_01, _02…)が再生順です。まとめて共有も番号順に送られます。</p>
   </div>
-  <p class="note" style="text-align:center">LINEはLINEヤフー株式会社の商標です。本アプリはLINE公式とは関係ありません。<br>動画処理に <a href="https://github.com/ffmpegwasm/ffmpeg.wasm">ffmpeg.wasm</a>(FFmpeg)を使用しています → <a href="THIRD_PARTY_NOTICES.md">ライセンス</a></p>
+
+  <footer class="note">
+    LINEはLINEヤフー株式会社の商標です。本アプリはLINE公式とは関係ありません。<br>
+    動画処理に <a href="https://github.com/ffmpegwasm/ffmpeg.wasm">ffmpeg.wasm</a>(FFmpeg)を使用 → <a href="THIRD_PARTY_NOTICES.md">ライセンス</a>
+  </footer>
 </main>
-
-<script type="module">
-import { FFmpeg } from "./vendor/ffmpeg/index.js";
-
-const LIMIT = 300;               // 送信上限(秒)
-const SAFE_MAX   = 298;          // これを超えたら作り直す
-const $ = (id) => document.getElementById(id);
-
-let ffmpeg = null;
-let file = null;
-let results = [];                // {name, blob, url, duration}
-
-const fmt = (s) => {
-  s = Math.round(s);
-  const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), sec = s % 60;
-  return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(sec).padStart(2, "0");
-};
-const mb = (b) => (b / 1048576).toFixed(1) + " MB";
-const setStatus = (t, cls = "") => { $("status").textContent = t; $("status").className = cls; };
-
-async function getFFmpeg() {
-  if (ffmpeg) return ffmpeg;
-  setStatus("準備中…(初回は少し時間がかかります)");
-  const f = new FFmpeg();
-  const base = new URL("./vendor/core/", location.href).href;
-  await f.load({ coreURL: base + "ffmpeg-core.js", wasmURL: base + "ffmpeg-core.wasm" });
-  await f.createDir("/in");
-  ffmpeg = f;
-  return f;
-}
-
-// ffmpegを実行してログを集める
-async function run(args) {
-  const lines = [];
-  const onLog = ({ message }) => lines.push(message);
-  ffmpeg.on("log", onLog);
-  let code;
-  try { code = await ffmpeg.exec(args); } finally { ffmpeg.off("log", onLog); }
-  return { code, log: lines.join("\n") };
-}
-
-function parseDuration(log) {
-  const m = log.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/);
-  return m ? (+m[1]) * 3600 + (+m[2]) * 60 + parseFloat(m[3]) : NaN;
-}
-
-async function probe(path) {
-  const { log } = await run(["-hide_banner", "-i", path]);
-  return {
-    duration: parseDuration(log),
-    hevc: /Video:\s*hevc/i.test(log),
-    hasAudio: /Audio:/.test(log),
-  };
-}
-
-function pickFile(f) {
-  if (!f) return;
-  file = f;
-  $("fileInfo").textContent = `${f.name}(${mb(f.size)})`;
-  $("go").disabled = false;
-  setStatus("");
-}
-
-$("file").addEventListener("change", (e) => pickFile(e.target.files[0]));
-const drop = $("drop");
-["dragenter", "dragover"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add("over"); }));
-["dragleave", "drop"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
-drop.addEventListener("drop", (e) => pickFile(e.dataTransfer.files[0]));
-
-$("go").addEventListener("click", async () => {
-  if (!file) return;
-  $("go").disabled = true;
-  $("file").disabled = true;
-  results.forEach((r) => URL.revokeObjectURL(r.url));
-  results = [];
-  $("out").innerHTML = "";
-  $("outCard").classList.add("hidden");
-  const bar = $("bar");
-  bar.classList.remove("hidden");
-  bar.value = 0;
-
-  try {
-    await getFFmpeg();
-    // 入力はメモリにコピーせず、ファイルを直接読む(大きい動画でもOK)
-    await ffmpeg.mount("WORKERFS", { files: [file] }, "/in");
-    const input = "/in/" + file.name;
-    const info = await probe(input);
-    if (!isFinite(info.duration) || info.duration <= 0) throw new Error("動画の長さを読み取れませんでした。別の形式の動画でお試しください。");
-
-    const target = +$("len").value;
-    const total = info.duration;
-    const estCount = Math.ceil(total / target);
-    const stem = file.name.replace(/\.[^.]+$/, "");
-    setStatus(`長さ ${fmt(total)} → 約${estCount}本に分割します`);
-
-    let start = 0, idx = 1;
-    while (start < total - 0.5) {
-      let len = Math.min(target, total - start);
-      const outName = `${stem}_${String(idx).padStart(2, "0")}.mp4`;
-      let dur, data, tries = 0;
-      for (;;) {
-        setStatus(`${idx} / ${estCount} 本目を作成中…`);
-        const base = ["-hide_banner", "-y", "-ss", start.toFixed(3), "-i", input, "-t", len.toFixed(3),
-                      "-map", "0:v:0", "-map", "0:a:0?", "-c:v", "copy"];
-        if (info.hevc) base.push("-tag:v", "hvc1");     // iPhone/Macで再生できるように
-        const tail = ["-avoid_negative_ts", "make_zero", "-movflags", "+faststart", "/out.mp4"];
-        let r = await run([...base, "-c:a", "copy", ...tail]);
-        if (r.code !== 0 && info.hasAudio) {
-          // 音声がmp4にそのまま入らない形式ならAACに変換
-          r = await run([...base, "-c:a", "aac", "-b:a", "160k", ...tail]);
-        }
-        if (r.code !== 0) throw new Error("分割に失敗しました(この動画形式には未対応の可能性があります)");
-        dur = (await probe("/out.mp4")).duration;
-        if (!(dur > SAFE_MAX) || tries >= 4) break;
-        // キーフレームの都合で5分を超えた → 短くして作り直す
-        len = Math.max(30, len - (dur - (SAFE_MAX - 3)));
-        tries++;
-      }
-      data = await ffmpeg.readFile("/out.mp4");
-      await ffmpeg.deleteFile("/out.mp4");
-      const blob = new Blob([data.buffer], { type: "video/mp4" });
-      const r = { name: outName, blob, url: URL.createObjectURL(blob), duration: dur };
-      results.push(r);
-      addResult(r);
-      start += len;
-      idx++;
-      bar.value = Math.min(1, start / total);
-    }
-    await ffmpeg.unmount("/in");
-    const over = results.some((r) => r.duration > LIMIT);
-    setStatus(over ? "完了。ただし5分を超えたファイルがあります(赤字)。短い長さを選んで再実行してください。"
-                   : `完了!${results.length}本に分割しました。`, over ? "warn" : "");
-  } catch (e) {
-    console.error(e);
-    try { await ffmpeg?.unmount("/in"); } catch {}
-    setStatus("エラー: " + (e?.message || e), "warn");
-  } finally {
-    bar.classList.add("hidden");
-    $("go").disabled = false;
-    $("file").disabled = false;
-  }
-});
-
-function canShareFiles(files) {
-  try { return !!navigator.canShare && navigator.canShare({ files }); } catch { return false; }
-}
-
-function download(r) {
-  const a = document.createElement("a");
-  a.href = r.url; a.download = r.name;
-  document.body.appendChild(a); a.click(); a.remove();
-}
-
-async function share(r) {
-  const f = new File([r.blob], r.name, { type: "video/mp4" });
-  try { await navigator.share({ files: [f] }); }
-  catch (e) { if (e.name !== "AbortError") download(r); }
-}
-
-function addResult(r) {
-  $("outCard").classList.remove("hidden");
-  const li = document.createElement("li");
-  const over = r.duration > LIMIT;
-  li.innerHTML = `<div><div class="name"></div><div class="meta ${over ? "warn" : ""}"></div></div><div class="btns"></div>`;
-  li.querySelector(".name").textContent = r.name;
-  li.querySelector(".meta").textContent = `${fmt(r.duration)} ・ ${mb(r.blob.size)}${over ? " ・ 5分超" : ""}`;
-  const btns = li.querySelector(".btns");
-  if (canShareFiles([new File([], r.name, { type: "video/mp4" })])) {
-    const s = document.createElement("button");
-    s.className = "secondary"; s.textContent = "共有";
-    s.onclick = () => share(r);
-    btns.appendChild(s);
-  }
-  const d = document.createElement("button");
-  d.className = "secondary"; d.textContent = "保存";
-  d.onclick = () => download(r);
-  btns.appendChild(d);
-  $("out").appendChild(li);
-}
-
-$("saveAll").addEventListener("click", async () => {
-  const files = results.map((r) => new File([r.blob], r.name, { type: "video/mp4" }));
-  if (files.length && canShareFiles(files)) {
-    try { await navigator.share({ files }); return; }
-    catch (e) { if (e.name === "AbortError") return; }
-  }
-  for (const r of results) { download(r); await new Promise((ok) => setTimeout(ok, 400)); }
-});
-</script>
+<script type="module" src="app.js"></script>
 </body>
 </html>
